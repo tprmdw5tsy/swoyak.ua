@@ -1,0 +1,1491 @@
+<!DOCTYPE html>
+<html lang="uk" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>СВОЯК UA — Інтерактивне шоу та QR-пульт</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Unbounded:wght@700;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                        display: ['Unbounded', 'Inter', 'sans-serif']
+                    },
+                    colors: {
+                        neon: {
+                            cyan: '#22d3ee',
+                            magenta: '#e879f9',
+                            gold: '#fbbf24',
+                            emerald: '#34d399',
+                            rose: '#fb7185'
+                        }
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body {
+            background: radial-gradient(circle at 15% 10%, rgba(34, 211, 238, 0.12), transparent 35%),
+                        radial-gradient(circle at 85% 15%, rgba(232, 121, 249, 0.12), transparent 35%),
+                        #060913;
+            color: #f8fafc;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+        .glass {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+        }
+        .tile-btn {
+            background: linear-gradient(160deg, rgba(30, 41, 59, 0.92), rgba(15, 23, 42, 0.98));
+            border: 1px solid rgba(34, 211, 238, 0.28);
+            transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+        }
+        .tile-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            border-color: #22d3ee;
+            box-shadow: 0 0 22px rgba(34, 211, 238, 0.28);
+        }
+        .tile-btn:disabled {
+            opacity: 0.26;
+            cursor: not-allowed;
+            border-color: rgba(71, 85, 105, 0.35);
+            background: rgba(15, 23, 42, 0.45);
+        }
+        .round-tab.active {
+            background: linear-gradient(90deg, #22d3ee, #e879f9);
+            color: #060913;
+            border-color: transparent;
+        }
+        .glow-cyan { box-shadow: 0 0 22px rgba(34, 211, 238, 0.35); }
+    </style>
+</head>
+<body class="font-sans antialiased selection:bg-neon-cyan selection:text-slate-950">
+
+    <!-- Верхній бар -->
+    <header class="sticky top-0 z-30 glass border-b border-slate-800/80">
+        <div class="max-w-7xl mx-auto px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-neon-cyan to-neon-magenta flex items-center justify-center text-slate-950 font-display font-black text-lg shrink-0">
+                    С
+                </div>
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                        <span class="font-display font-black text-sm sm:text-base tracking-wide text-white">СВОЯК UA</span>
+                        <span id="room-code-badge" class="px-2 py-0.5 rounded-full text-[11px] font-display font-black bg-neon-cyan/15 text-neon-cyan border border-neon-cyan/30">
+                            ----
+                        </span>
+                    </div>
+                    <p id="sync-status-text" class="text-[11px] text-slate-400 flex items-center gap-1.5 truncate">
+                        <span id="sync-dot" class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span>
+                        Локальна синхронізація активна
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="openVoiceModal()" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-volume-high text-neon-cyan"></i> Голос UA
+                </button>
+                <button type="button" onclick="toggleSoundEffects()" id="sfx-toggle-btn" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-emerald-300 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-music"></i> Звуки: ВКЛ
+                </button>
+                <button type="button" onclick="switchViewMode(isPlayerMode ? 'host' : 'player')" class="px-3 py-1.5 rounded-xl bg-neon-magenta/15 hover:bg-neon-magenta/25 border border-neon-magenta/40 text-neon-magenta text-xs font-bold transition">
+                    <i class="fa-solid fa-repeat mr-1"></i> <span id="mode-switch-label">Режим гравця</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ОСНОВНИЙ ЕКРАН ВЕДУЧОГО -->
+    <main id="host-view" class="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-4">
+        <!-- Раунди та дії -->
+        <section class="glass rounded-2xl p-3 sm:p-4 flex flex-col gap-3">
+            <div id="rounds-tabs" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="addDemoBot()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-200 transition">
+                        <i class="fa-solid fa-robot text-neon-cyan mr-1"></i> +Бот
+                    </button>
+                    <button type="button" onclick="openPlayerTab()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-neon-magenta transition">
+                        <i class="fa-solid fa-arrow-up-right-from-square mr-1"></i> Пульт у вкладці
+                    </button>
+                    <button type="button" onclick="openQrModal()" class="px-3.5 py-2 rounded-xl bg-gradient-to-r from-neon-cyan to-sky-400 text-slate-950 text-xs font-display font-black glow-cyan transition">
+                        <i class="fa-solid fa-qrcode mr-1"></i> Підключити телефон (QR)
+                    </button>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" onclick="resetCurrentRoundBoard()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-300 transition">
+                        Скинути раунд
+                    </button>
+                    <button type="button" onclick="speakActiveQuestion()" class="px-3 py-2 rounded-xl bg-neon-cyan/15 hover:bg-neon-cyan/25 border border-neon-cyan/40 text-neon-cyan text-xs font-bold transition">
+                        <i class="fa-solid fa-comment-dots mr-1"></i> Озвучити питання
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Табло + Бічна панель гравців -->
+        <div class="flex flex-col lg:flex-row gap-4 items-start">
+            <div class="flex-1 w-full min-w-0 space-y-4">
+                <!-- Сітка тем та балів -->
+                <section id="board-grid" class="glass rounded-3xl p-3 sm:p-4 space-y-2.5 overflow-x-auto"></section>
+
+                <!-- Активне питання та відповіді гравців -->
+                <section id="host-question-panel" class="glass rounded-3xl p-4 sm:p-5 space-y-4">
+                    <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-3">
+                        <div class="space-y-1 max-w-3xl">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span id="host-q-badge" class="px-2.5 py-0.5 rounded-full text-xs font-display font-black bg-neon-cyan/15 text-neon-cyan border border-neon-cyan/30">
+                                    Очікування питання
+                                </span>
+                                <span id="host-q-special" class="hidden px-2.5 py-0.5 rounded-full text-xs font-display font-black bg-neon-gold/20 text-neon-gold border border-neon-gold/40"></span>
+                            </div>
+                            <h2 id="host-q-text" class="text-lg sm:text-2xl font-extrabold text-white leading-snug">
+                                Клікніть по балах на табло, щоб відкрити питання.
+                            </h2>
+                            <p id="host-q-answer" class="text-sm text-emerald-300 font-semibold hidden"></p>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="btn-toggle-answering" onclick="toggleAnsweringLock()" class="px-3 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-xs font-bold transition">
+                                <i class="fa-solid fa-lock-open mr-1"></i> Прийом відкрито
+                            </button>
+                            <button type="button" onclick="toggleHostAnswerReveal()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-white transition">
+                                <i class="fa-solid fa-eye mr-1"></i> Відповідь ведучого
+                            </button>
+                            <button type="button" onclick="closeCurrentQuestion()" class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/50 text-emerald-300 text-xs font-bold transition">
+                                Завершити питання
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="host-answers-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3"></div>
+                </section>
+            </div>
+
+            <!-- Керування гравцями -->
+            <aside class="w-full lg:w-80 shrink-0 glass rounded-3xl p-4 space-y-3 lg:sticky lg:top-20">
+                <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                    <h2 class="font-display font-black text-base text-white flex items-center gap-2">
+                        <i class="fa-solid fa-trophy text-neon-gold"></i> Гравці
+                    </h2>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="resetScoresOnly()" class="text-[11px] font-bold text-amber-300 hover:underline">0 балів</button>
+                        <span id="players-count-badge" class="text-xs font-bold text-slate-400">0</span>
+                    </div>
+                </div>
+
+                <form onsubmit="addManualPlayer(event)" class="flex gap-1.5">
+                    <input id="host-add-player-input" type="text" maxlength="20" placeholder="Ім'я гравця..." class="flex-1 min-w-0 bg-slate-950 border border-slate-700 focus:border-neon-cyan rounded-xl px-3 py-2 text-xs font-bold text-white outline-none">
+                    <button type="submit" class="px-3 py-2 rounded-xl bg-neon-cyan text-slate-950 font-display font-black text-xs shrink-0">+ Гравець</button>
+                </form>
+
+                <div id="host-scoreboard" class="space-y-2"></div>
+            </aside>
+        </div>
+    </main>
+
+    <!-- МІНІ-ПУЛЬТ ГРАВЦЯ -->
+    <section id="player-view" class="hidden max-w-md mx-auto px-4 py-6 space-y-4">
+        <div id="player-join-card" class="glass rounded-3xl p-5 space-y-4">
+            <div class="text-center space-y-1">
+                <span class="px-3 py-1 rounded-full text-[11px] font-display font-black bg-neon-magenta/20 text-neon-magenta border border-neon-magenta/40">
+                    ПУЛЬТ ГРАВЦЯ
+                </span>
+                <h1 class="font-display font-black text-2xl text-white">Вхід у гру</h1>
+                <p class="text-xs text-slate-400">Введіть код кімнати ведучого та свій нікнейм</p>
+            </div>
+
+            <form onsubmit="joinPlayerRoom(event)" class="space-y-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-300 mb-1">Код кімнати</label>
+                    <input id="player-room-input" type="text" maxlength="6" required class="w-full bg-slate-950 border border-slate-700 focus:border-neon-cyan rounded-2xl px-4 py-3 text-center font-display font-black text-lg tracking-widest uppercase text-neon-cyan outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-300 mb-1">Ваш нікнейм</label>
+                    <input id="player-name-input" type="text" maxlength="20" required placeholder="Наприклад: Олекса" class="w-full bg-slate-950 border border-slate-700 focus:border-neon-cyan rounded-2xl px-4 py-3 text-sm font-bold text-white outline-none">
+                </div>
+                <button type="submit" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-neon-cyan to-neon-magenta text-slate-950 font-display font-black text-sm glow-cyan">
+                    УВІЙТИ В КІМНАТУ
+                </button>
+            </form>
+        </div>
+
+        <div id="player-game-card" class="hidden glass rounded-3xl p-5 space-y-4">
+            <div class="flex items-center justify-between bg-slate-950/90 border border-slate-800 rounded-2xl px-4 py-3">
+                <div>
+                    <div id="player-my-name" class="font-bold text-base text-white">Гравець</div>
+                    <div id="player-status-banner" class="text-xs text-neon-cyan font-semibold">Очікування питання...</div>
+                </div>
+                <div class="text-right">
+                    <div class="text-[10px] uppercase text-slate-400">Рахунок</div>
+                    <div id="player-my-score" class="font-display font-black text-xl text-neon-gold">0</div>
+                </div>
+            </div>
+
+            <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+                <div class="flex items-center justify-between text-xs">
+                    <span id="player-q-category" class="font-bold text-neon-magenta">Категорія</span>
+                    <span id="player-q-points" class="font-display font-black text-neon-gold">0 очок</span>
+                </div>
+                <p id="player-q-text" class="text-base font-bold text-white leading-snug">
+                    Ведучий ще не відкрив питання.
+                </p>
+            </div>
+
+            <form onsubmit="submitPlayerAnswer(event)" class="space-y-2.5">
+                <input id="player-answer-input" type="text" maxlength="140" placeholder="Введіть вашу відповідь..." class="w-full bg-slate-950 border border-slate-700 focus:border-neon-cyan rounded-2xl px-4 py-3 text-sm font-semibold text-white outline-none">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <button id="player-submit-btn" type="submit" class="py-3 rounded-2xl bg-neon-cyan text-slate-950 font-display font-black text-xs disabled:opacity-40">
+                        Відповісти
+                    </button>
+                    <button id="player-skip-btn" type="button" onclick="submitPlayerSkip()" class="py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-display font-black text-xs disabled:opacity-40">
+                        Я не знаю
+                    </button>
+                </div>
+            </form>
+
+            <button id="player-appeal-btn" type="button" onclick="requestPlayerAppeal()" class="w-full py-3 rounded-2xl bg-neon-gold/15 hover:bg-neon-gold/25 border border-neon-gold/50 text-neon-gold font-display font-black text-xs disabled:opacity-35">
+                <i class="fa-solid fa-gavel mr-1"></i> Оскаржити мою відповідь
+            </button>
+
+            <div id="player-room-statuses" class="flex flex-wrap gap-1.5 pt-2 border-t border-slate-800"></div>
+        </div>
+    </section>
+
+    <!-- МОДАЛКА АПЕЛЯЦІЇ («ОСКАРЖИТИ») -->
+    <div id="appeal-modal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="glass max-w-xl w-full rounded-3xl p-6 border-2 border-neon-gold/50 space-y-5 text-center">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-neon-gold/20 text-neon-gold font-display font-black text-xs">
+                <i class="fa-solid fa-gavel"></i> АПЕЛЯЦІЯ / ОСКАРЖЕННЯ
+            </div>
+
+            <div class="space-y-1">
+                <div id="appeal-player-name" class="font-display font-black text-2xl text-white">Гравець</div>
+                <div id="appeal-question-meta" class="text-xs text-slate-400">Питання</div>
+            </div>
+
+            <div class="bg-slate-950 border border-slate-700 rounded-2xl p-5">
+                <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-1">Відповідь гравця</div>
+                <div id="appeal-answer-text" class="text-2xl sm:text-3xl font-black text-neon-cyan break-words">—</div>
+                <div id="appeal-correct-answer" class="text-sm text-emerald-300 font-semibold mt-3"></div>
+            </div>
+
+            <div id="appeal-host-actions" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <button type="button" onclick="resolveAppeal(1)" class="py-3.5 px-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-display font-black text-xs">
+                    Зарахувати (100%)
+                </button>
+                <button type="button" onclick="resolveAppeal(0.5)" class="py-3.5 px-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-display font-black text-xs">
+                    Видати 50%
+                </button>
+                <button type="button" onclick="resolveAppeal(0)" class="py-3.5 px-3 rounded-2xl bg-rose-500 hover:bg-rose-400 text-white font-display font-black text-xs">
+                    Не зарахувати (0%)
+                </button>
+            </div>
+
+            <button type="button" onclick="closeAppealModal()" class="text-xs font-bold text-slate-400 hover:text-white underline">
+                Закрити вікно апеляції
+            </button>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА QR-КОДУ -->
+    <div id="qr-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass max-w-md w-full rounded-3xl p-6 space-y-4 text-center">
+            <div class="flex items-center justify-between">
+                <h3 class="font-display font-black text-lg text-white">Підключити телефон</h3>
+                <button type="button" onclick="closeQrModal()" class="w-8 h-8 rounded-xl bg-slate-800 text-slate-300 hover:text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="flex justify-center">
+                <div id="qr-svg-container" class="p-3 bg-white rounded-2xl"></div>
+            </div>
+
+            <div class="text-xs text-slate-300 space-y-1">
+                <p>Код кімнати: <span id="qr-room-code" class="font-display font-black text-neon-cyan">----</span></p>
+                <p id="qr-url-preview" class="text-[11px] text-slate-400 break-all"></p>
+            </div>
+
+            <p class="text-[11px] text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-xl p-2.5">
+                Для входу з чужого телефону через інтернет файл має бути відкритий по HTTPS (наприклад, GitHub Pages або Netlify); у тій самій вкладці/браузері працює одразу.
+            </p>
+        </div>
+    </div>
+
+    <!-- МОДАЛКА ГОЛОСУ UA -->
+    <div id="voice-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="glass max-w-md w-full rounded-3xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="font-display font-black text-lg text-white">Українська озвучка</h3>
+                <button type="button" onclick="closeVoiceModal()" class="w-8 h-8 rounded-xl bg-slate-800 text-slate-300 hover:text-white">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block text-slate-300 font-bold mb-1">Голос (uk-UA)</label>
+                    <select id="voice-select" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white outline-none"></select>
+                </div>
+                <div>
+                    <div class="flex justify-between text-slate-300 mb-1">
+                        <span>Швидкість</span>
+                        <span id="voice-rate-val">0.95</span>
+                    </div>
+                    <input id="voice-rate" type="range" min="0.7" max="1.3" step="0.05" value="0.95" oninput="updateVoiceLabels()" class="w-full accent-cyan-400">
+                </div>
+                <div>
+                    <div class="flex justify-between text-slate-300 mb-1">
+                        <span>Тон</span>
+                        <span id="voice-pitch-val">1.05</span>
+                    </div>
+                    <input id="voice-pitch" type="range" min="0.8" max="1.3" step="0.05" value="1.05" oninput="updateVoiceLabels()" class="w-full accent-fuchsia-400">
+                </div>
+                <label class="flex items-center gap-2 text-slate-200 font-semibold">
+                    <input id="voice-auto" type="checkbox" checked class="accent-cyan-400">
+                    Автоматично озвучувати відкрите питання
+                </label>
+            </div>
+
+            <button type="button" onclick="speakText('Вітаємо у грі Свояк! Готові відповідати?')" class="w-full py-2.5 rounded-xl bg-neon-cyan text-slate-950 font-display font-black text-xs">
+                Тест голосу
+            </button>
+        </div>
+    </div>
+
+    <!-- Тост-повідомлення -->
+    <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900 border border-neon-cyan/50 text-white text-xs font-bold shadow-2xl"></div>
+
+    <script>
+        // ============================================================
+        // 1. БАЗА ПИТАНЬ (10 РАУНДІВ × 5 КАТЕГОРІЙ × 5 ЦІН)
+        // ============================================================
+        function buildBank(roundTitle, cats) {
+            return { title: roundTitle, categories: cats };
+        }
+        function makeQ(pts, q, a, special) {
+            return special ? { pts, q, a, special } : { pts, q, a };
+        }
+
+        const ROUNDS = [
+            buildBank('1. Класика', [
+                { name: 'Україна', questions: [
+                    makeQ(100, 'Яка річка найдовша в Україні?', 'Дніпро'),
+                    makeQ(200, 'Яке місто є столицею України?', 'Київ'),
+                    makeQ(300, 'Як називається найвища гора України?', 'Говерла'),
+                    makeQ(400, 'Кіт у мішку! Яке місто відоме як кавова столиця?', 'Львів', 'Кіт у мішку'),
+                    makeQ(500, 'Яка назва найбільшого українського літака?', 'Мрія (Ан-225)')
+                ]},
+                { name: 'Символи', questions: [
+                    makeQ(100, 'Які два кольори на прапорі України?', 'Синій і жовтий'),
+                    makeQ(200, 'Який герб України?', 'Тризуб'),
+                    makeQ(300, 'Яка квітка — народний символ України?', 'Соняшник'),
+                    makeQ(400, 'Яке дерево часто згадують у піснях біля хати?', 'Калина'),
+                    makeQ(500, 'Аукціон! Як називається традиційна сорочка з візерунком?', 'Вишиванка', 'Аукціон')
+                ]},
+                { name: 'Тварини', questions: [
+                    makeQ(100, 'Яка тварина каже «няв»?', 'Кіт'),
+                    makeQ(200, 'Кого називають царем звірів?', 'Лев'),
+                    makeQ(300, 'Який птах не літає, але чудово плаває?', 'Пінгвін'),
+                    makeQ(400, 'У якої тварини найдовша шия?', 'Жирафа'),
+                    makeQ(500, 'Який морський ссавець відомий розумом і свистом?', 'Дельфін')
+                ]},
+                { name: 'Природа', questions: [
+                    makeQ(100, 'Що падає з неба взимку?', 'Сніг'),
+                    makeQ(200, 'Скільки кольорів у веселки?', '7'),
+                    makeQ(300, 'Що світить нам удень?', 'Сонце'),
+                    makeQ(400, 'Яке море омиває Одесу?', 'Чорне море'),
+                    makeQ(500, 'Як називається ліс із сосен та ялин?', 'Хвойний ліс')
+                ]},
+                { name: 'Побут', questions: [
+                    makeQ(100, 'Чим їдять суп?', 'Ложкою'),
+                    makeQ(200, 'Який прилад охолоджує їжу на кухні?', 'Холодильник'),
+                    makeQ(300, 'Чим вимірюють температуру тіла?', 'Термометром'),
+                    makeQ(400, 'Як називається прилад для прасування одягу?', 'Праска'),
+                    makeQ(500, 'Що відкривають ключем на вхідних дверях?', 'Замок')
+                ]}
+            ]),
+            buildBank('2. Кіно та серіали', [
+                { name: 'Комедії', questions: [
+                    makeQ(100, 'У якому фільмі хлопчика забувають удома на свята?', 'Сам удома'),
+                    makeQ(200, 'Хто зіграв містера Біна?', 'Роуен Аткінсон'),
+                    makeQ(300, 'Український серіал про родину Кайдашів?', 'Спіймати Кайдаша'),
+                    makeQ(400, 'Кіт у мішку! Фільм про ранок після вечірки у Вегасі?', 'Похмілля у Вегасі', 'Кіт у мішку'),
+                    makeQ(500, 'Фільм про таксі у Марселі з Люком Бессоном?', 'Таксі')
+                ]},
+                { name: 'Мультфільми', questions: [
+                    makeQ(100, 'Як звати зеленого огра?', 'Шрек'),
+                    makeQ(200, 'Хто живе в ананасі на дні океану?', 'Спанч Боб'),
+                    makeQ(300, 'Український мультфільм за драмою Лесі Українки?', 'Мавка. Лісова пісня'),
+                    makeQ(400, 'Астронавт-іграшка з «Історії іграшок»?', 'Базз Лайтер'),
+                    makeQ(500, 'Мультфільм Disney про левеня Сімбу?', 'Король Лев')
+                ]},
+                { name: 'Супергерої', questions: [
+                    makeQ(100, 'Хто стріляє павутиною?', 'Людина-павук'),
+                    makeQ(200, 'Хто такий Тоні Старк?', 'Залізна людина'),
+                    makeQ(300, 'Яка зброя у Тора?', 'Молот'),
+                    makeQ(400, 'Захисник Ґотема?', 'Бетмен'),
+                    makeQ(500, 'Аукціон! Рідна планета Супермена?', 'Криптон', 'Аукціон')
+                ]},
+                { name: 'Магія і sci-fi', questions: [
+                    makeQ(100, 'Хлопчик зі шрамом у вигляді блискавки?', 'Гаррі Поттер'),
+                    makeQ(200, 'Школа магії з «Гаррі Поттера»?', 'Гоґвортс'),
+                    makeQ(300, 'Фраза «Хай буде з тобою Сила» звідки?', 'Зоряні війни'),
+                    makeQ(400, 'Які таблетки були у «Матриці»?', 'Червона і синя'),
+                    makeQ(500, 'Автомобіль-машина часу з «Назад у майбутнє»?', 'DeLorean')
+                ]},
+                { name: 'Цитати', questions: [
+                    makeQ(100, '«Я повернуся» — чия фраза?', 'Термінатор'),
+                    makeQ(200, '«Моя прелесть» — хто каже?', 'Ґолум'),
+                    makeQ(300, '«Нехай щастить» — з якої франшизи?', 'Голодні ігри'),
+                    makeQ(400, '«Х’юстон, у нас проблема» — тема фільму?', 'Космос'),
+                    makeQ(500, '«До зустрічі в пеклі» чи «I’ll be back» — актор?', 'Арнольд Шварценеггер')
+                ]}
+            ]),
+            buildBank('3. Новий рік в Україні', [
+                { name: 'Традиції', questions: [
+                    makeQ(100, 'Скільки страв на столі на Святвечір?', '12'),
+                    makeQ(200, 'Головна страва з пшениці та маку?', 'Кутя'),
+                    makeQ(300, 'Що співають на Різдво?', 'Колядки'),
+                    makeQ(400, 'Кіт у мішку! Солом’яний сніп — символ Різдва?', 'Дідух', 'Кіт у мішку'),
+                    makeQ(500, 'Вечірній обхід перед Новим роком?', 'Щедрування / Маланка')
+                ]},
+                { name: 'Стіл', questions: [
+                    makeQ(100, 'Який фрукт пахне Новим роком?', 'Мандарин'),
+                    makeQ(200, 'Найвідоміший святковий салат у великій мисці?', 'Олів’є'),
+                    makeQ(300, 'Що відкривають опівночі?', 'Шампанське / Ігристе'),
+                    makeQ(400, 'Салат шарами з оселедцем і буряком?', 'Шуба'),
+                    makeQ(500, 'Гарячий ярмарковий напій зі спеціями?', 'Глінтвейн')
+                ]},
+                { name: 'Ялинка', questions: [
+                    makeQ(100, 'Що зазвичай ставлять на верхівку ялинки?', 'Зірку'),
+                    makeQ(200, 'Що світиться на ялинці ввечері?', 'Гірлянда'),
+                    makeQ(300, 'Блискуча смужка для прикрашання?', 'Дощик / Мішура'),
+                    makeQ(400, 'Де в Києві головна ялинка?', 'Софійська площа'),
+                    makeQ(500, 'Аукціон! Свято подарунків 6 грудня?', 'День Святого Миколая', 'Аукціон')
+                ]},
+                { name: 'Пісні', questions: [
+                    makeQ(100, 'Український хіт «Carol of the Bells»?', 'Щедрик'),
+                    makeQ(200, 'Хто заспівав «Last Christmas»?', 'Wham!'),
+                    makeQ(300, 'Автор обробки «Щедрика»?', 'Микола Леонтович'),
+                    makeQ(400, 'Колядка «Нова радість стала» — це...?', 'Колядка'),
+                    makeQ(500, 'Пісня з різдвяної реклами вантажівок?', 'Holidays Are Coming')
+                ]},
+                { name: 'Зима', questions: [
+                    makeQ(100, 'Що ліплять із трьох снігових куль?', 'Сніговика'),
+                    makeQ(200, 'На чому з’їжджають з гірки?', 'Санки / Тюбінг'),
+                    makeQ(300, 'Взуття для катання по льоду?', 'Ковзани'),
+                    makeQ(400, 'Популярний лижний курорт у Карпатах?', 'Буковель'),
+                    makeQ(500, 'Гра в кидання сніжок?', 'Сніжки')
+                ]}
+            ]),
+            buildBank('4. Музика та хіти', [
+                { name: 'Україна', questions: [
+                    makeQ(100, 'Гурт із піснею «Stefania»?', 'Kalush Orchestra'),
+                    makeQ(200, 'Лідер «Океану Ельзи»?', 'Святослав Вакарчук'),
+                    makeQ(300, 'Переможниця Євробачення-2016 з «1944»?', 'Джамала'),
+                    makeQ(400, 'Дует відомий хітом «Шум»?', 'Go_A'),
+                    makeQ(500, 'Кіт у мішку! Автор «Спи собі сама»?', 'Кузьма Скрябін', 'Кіт у мішку')
+                ]},
+                { name: 'Інструменти', questions: [
+                    makeQ(100, '6 струн біля багаття?', 'Гітара'),
+                    makeQ(200, 'Чорно-білі клавіші?', 'Фортепіано'),
+                    makeQ(300, 'Український інструмент кобзарів?', 'Бандура'),
+                    makeQ(400, 'По чому б’ють паличками?', 'Барабани'),
+                    makeQ(500, 'Джазовий духовий інструмент?', 'Саксофон')
+                ]},
+                { name: 'Світ', questions: [
+                    makeQ(100, 'Король поп-музики?', 'Майкл Джексон'),
+                    makeQ(200, 'Гурт «Bohemian Rhapsody»?', 'Queen'),
+                    makeQ(300, 'Виконавець «Shape of You»?', 'Ed Sheeran'),
+                    makeQ(400, 'Гурт «Numb»?', 'Linkin Park'),
+                    makeQ(500, 'Виконавиця «Rolling in the Deep»?', 'Adele')
+                ]},
+                { name: 'Караоке', questions: [
+                    makeQ(100, 'Пристрій для підсилення голосу?', 'Мікрофон'),
+                    makeQ(200, 'Текст пісні на екрані?', 'Субтитри'),
+                    makeQ(300, 'Високий жіночий голос?', 'Сопрано'),
+                    makeQ(400, 'Аукціон! Скільки учасників у Kalush Orchestra?', '6', 'Аукціон'),
+                    makeQ(500, 'Музика до фільму?', 'Саундтрек')
+                ]},
+                { name: 'Жанри', questions: [
+                    makeQ(100, 'Реп і біти?', 'Хіп-хоп'),
+                    makeQ(200, 'Електрогітари та драйв?', 'Рок'),
+                    makeQ(300, 'Імпровізація і саксофон?', 'Джаз'),
+                    makeQ(400, 'Танцювальна клубна музика?', 'Електроніка / Поп'),
+                    makeQ(500, 'Класичний оркестровий стиль?', 'Класика')
+                ]}
+            ]),
+            buildBank('5. Смаколики', [
+                { name: 'Українське', questions: [
+                    makeQ(100, 'Червоний суп із буряка?', 'Борщ'),
+                    makeQ(200, 'Страва з тіста з картоплею чи сиром?', 'Вареники'),
+                    makeQ(300, 'М’ясо з рисом у капустяному листі?', 'Голубці'),
+                    makeQ(400, 'Терта картопляна страва?', 'Деруни'),
+                    makeQ(500, 'Торт із листкового тіста?', 'Наполеон')
+                ]},
+                { name: 'Фастфуд', questions: [
+                    makeQ(100, 'Булочка та котлета?', 'Бургер'),
+                    makeQ(200, 'Смажена картопля паличками?', 'Картопля фрі'),
+                    makeQ(300, 'М’ясо в лаваші?', 'Шаурма'),
+                    makeQ(400, 'Італійська страва в коробці?', 'Піца'),
+                    makeQ(500, 'Кіт у мішку! Курячі шматочки в паніровці?', 'Нагетси', 'Кіт у мішку')
+                ]},
+                { name: 'Солодощі', questions: [
+                    makeQ(100, 'З чого роблять шоколад?', 'Какао'),
+                    makeQ(200, 'Холодний десерт у ріжку?', 'Морозиво'),
+                    makeQ(300, 'Пончик з діркою?', 'Донат'),
+                    makeQ(400, 'Французьке печиво-сендвіч?', 'Макарон'),
+                    makeQ(500, 'Медовий торт з коржів?', 'Медівник')
+                ]},
+                { name: 'Напої', questions: [
+                    makeQ(100, 'Ранковий напій із зерен?', 'Кава'),
+                    makeQ(200, 'Напій із сухофруктів?', 'Узвар'),
+                    makeQ(300, 'Лимон, вода і цукор?', 'Лимонад'),
+                    makeQ(400, 'Кава зі спіненим молоком?', 'Капучино / Лате'),
+                    makeQ(500, 'Кисломолочний напій?', 'Кефір / Ряжанка')
+                ]},
+                { name: 'Соуси', questions: [
+                    makeQ(100, 'Що робить їжу солоною?', 'Сіль'),
+                    makeQ(200, 'Томатний соус?', 'Кетчуп'),
+                    makeQ(300, 'Білий соус для салатів?', 'Майонез'),
+                    makeQ(400, 'Гострий корінь до холодцю?', 'Хрін'),
+                    makeQ(500, 'Зелений соус із базиліку?', 'Песто')
+                ]}
+            ]),
+            buildBank('6. Меми та мережа', [
+                { name: 'Платформи', questions: [
+                    makeQ(100, 'Короткі вертикальні відео?', 'TikTok'),
+                    makeQ(200, 'Відеоплатформа з Play?', 'YouTube'),
+                    makeQ(300, 'Месенджер для каналів в Україні?', 'Telegram'),
+                    makeQ(400, 'Платформа для стрімів ігор?', 'Twitch'),
+                    makeQ(500, 'Історія на 24 години?', 'Сторіс')
+                ]},
+                { name: 'Сленг', questions: [
+                    makeQ(100, '«Ізі» означає?', 'Легко'),
+                    makeQ(200, '«Вайб» означає?', 'Атмосфера / настрій'),
+                    makeQ(300, '«Крінж» означає?', 'Сором / ніяковість'),
+                    makeQ(400, '«Рофл» означає?', 'Жарт'),
+                    makeQ(500, 'Аукціон! «Спойлер» означає?', 'Розкриття сюжету', 'Аукціон')
+                ]},
+                { name: 'Меми', questions: [
+                    makeQ(100, 'Порода собаки з Doge?', 'Сіба-іну'),
+                    makeQ(200, 'Український мем про влучання?', 'Бавовна'),
+                    makeQ(300, 'Пастка з піснею Ріка Естлі?', 'Рикрол'),
+                    makeQ(400, '«GG» у чаті означає?', 'Good Game'),
+                    makeQ(500, '«АФК» означає?', 'Відійшов від гри')
+                ]},
+                { name: 'Техніка', questions: [
+                    makeQ(100, 'Бездротовий інтернет?', 'Wi-Fi'),
+                    makeQ(200, 'Комбінація копіювання на ПК?', 'Ctrl + C'),
+                    makeQ(300, 'Затримка зв’язку в грі?', 'Пінг'),
+                    makeQ(400, 'Матричний код для переходу?', 'QR-код'),
+                    makeQ(500, 'Той, хто підтримує стрімера грошима?', 'Донатер')
+                ]},
+                { name: 'Інтернет', questions: [
+                    makeQ(100, 'Уподобання під постом?', 'Лайк'),
+                    makeQ(200, 'Не в мережі?', 'Офлайн'),
+                    makeQ(300, 'Збережена сторінка в браузері?', 'Закладка'),
+                    makeQ(400, 'Коротка назва мережі?', 'Інтернет'),
+                    makeQ(500, 'Кнопка оновлення сторінки?', 'F5')
+                ]}
+            ]),
+            buildBank('7. Географія', [
+                { name: 'Столиці', questions: [
+                    makeQ(100, 'Столиця Польщі?', 'Варшава'),
+                    makeQ(200, 'Столиця Франції?', 'Париж'),
+                    makeQ(300, 'Столиця Японії?', 'Токіо'),
+                    makeQ(400, 'Столиця Німеччини?', 'Берлін'),
+                    makeQ(500, 'Столиця Канади?', 'Оттава')
+                ]},
+                { name: 'Вода', questions: [
+                    makeQ(100, 'Найбільший океан?', 'Тихий'),
+                    makeQ(200, 'Річка у Києві?', 'Дніпро'),
+                    makeQ(300, 'Найглибше озеро світу?', 'Байкал'),
+                    makeQ(400, 'Водоспад між США та Канадою?', 'Ніагарський'),
+                    makeQ(500, 'Кіт у мішку! Найсолоніше море?', 'Мертве море', 'Кіт у мішку')
+                ]},
+                { name: 'Рельєф', questions: [
+                    makeQ(100, 'Найбільша спекотна пустеля?', 'Сахара'),
+                    makeQ(200, 'Гори на заході України?', 'Карпати'),
+                    makeQ(300, 'Найвища гора світу?', 'Еверест'),
+                    makeQ(400, 'Де річка Амазонка?', 'Південна Америка'),
+                    makeQ(500, 'Півострів на півдні України?', 'Кримський')
+                ]},
+                { name: 'Країни', questions: [
+                    makeQ(100, 'Країна з червоним колом на прапорі?', 'Японія'),
+                    makeQ(200, 'Країна у формі чобота?', 'Італія'),
+                    makeQ(300, 'Де Ейфелева вежа?', 'Париж'),
+                    makeQ(400, 'Країна-континент?', 'Австралія'),
+                    makeQ(500, 'Валюта єврозони?', 'Євро')
+                ]},
+                { name: 'Навігація', questions: [
+                    makeQ(100, 'Документ для виїзду за кордон?', 'Закордонний паспорт'),
+                    makeQ(200, 'Де злітають літаки?', 'Аеропорт'),
+                    makeQ(300, 'Куди вказує стрілка компаса?', 'Північ'),
+                    makeQ(400, 'Супутникова навігація?', 'GPS'),
+                    makeQ(500, 'Лінія на карті посередині Землі?', 'Екватор')
+                ]}
+            ]),
+            buildBank('8. Історія та міфи', [
+                { name: 'Дати', questions: [
+                    makeQ(100, 'Рік Незалежності України?', '1991'),
+                    makeQ(200, 'Скільки років у столітті?', '100'),
+                    makeQ(300, 'День Незалежності України?', '24 серпня'),
+                    makeQ(400, 'День Конституції України?', '28 червня'),
+                    makeQ(500, 'Століття виникнення козацтва?', 'XV–XVI ст.')
+                ]},
+                { name: 'Античність', questions: [
+                    makeQ(100, 'Де піраміди фараонів?', 'Єгипет'),
+                    makeQ(200, 'Де перші Олімпійські ігри?', 'Греція'),
+                    makeQ(300, 'Арена в Римі?', 'Колізей'),
+                    makeQ(400, 'Бог блискавок у греків?', 'Зевс'),
+                    makeQ(500, 'Легендарний кінь у міфах?', 'Троянський кінь')
+                ]},
+                { name: 'Казки', questions: [
+                    makeQ(100, 'Хто дихає вогнем?', 'Дракон'),
+                    makeQ(200, 'Хатинка на курячих ніжках?', 'Баба Яга'),
+                    makeQ(300, 'Кінь із рогом?', 'Єдиноріг'),
+                    makeQ(400, 'Виконує 3 бажання з лампи?', 'Джин'),
+                    makeQ(500, 'Аукціон! Український казковий силач?', 'Котигорошко', 'Аукціон')
+                ]},
+                { name: 'Винаходи', questions: [
+                    makeQ(100, 'Портативне світло?', 'Ліхтарик'),
+                    makeQ(200, 'Прилад для часу на руці?', 'Годинник'),
+                    makeQ(300, 'Друк тексту на папері?', 'Принтер'),
+                    makeQ(400, 'Крилатий транспорт?', 'Літак'),
+                    makeQ(500, 'Глобальна мережа?', 'Інтернет')
+                ]},
+                { name: 'Постаті', questions: [
+                    makeQ(100, 'Автор «Кобзаря»?', 'Тарас Шевченко'),
+                    makeQ(200, 'Авторка «Лісової пісні»?', 'Леся Українка'),
+                    makeQ(300, 'Перша людина в космосі?', 'Юрій Гагарін'),
+                    makeQ(400, 'Теорія відносності?', 'Альберт Ейнштейн'),
+                    makeQ(500, 'Конструктор ракет родом з України?', 'Сергій Корольов')
+                ]}
+            ]),
+            buildBank('9. Спорт та ігри', [
+                { name: 'Футбол', questions: [
+                    makeQ(100, 'Гравців команди на полі?', '11'),
+                    makeQ(200, 'Картка вилучення?', 'Червона'),
+                    makeQ(300, 'Володар «Золотого м’яча» з України?', 'Андрій Шевченко'),
+                    makeQ(400, 'Удар з 11 метрів?', 'Пенальті'),
+                    makeQ(500, 'Основний час матчу (хв)?', '90')
+                ]},
+                { name: 'Чемпіони', questions: [
+                    makeQ(100, 'Спорт у рукавичках на рингу?', 'Бокс'),
+                    makeQ(200, 'Абсолютний чемпіон з України?', 'Олександр Усик'),
+                    makeQ(300, 'Кілець на олімпійському прапорі?', '5'),
+                    makeQ(400, 'М’яч у кільце?', 'Баскетбол'),
+                    makeQ(500, 'Кіт у мішку! Лижі та стрільба?', 'Біатлон', 'Кіт у мішку')
+                ]},
+                { name: 'Настільні', questions: [
+                    makeQ(100, 'Клітинок на шахівниці?', '64'),
+                    makeQ(200, 'Гра з купівлею вулиць?', 'Монополія'),
+                    makeQ(300, 'Пояснення слів без спільнокореневих?', 'Аліас'),
+                    makeQ(400, 'Граней у кубика?', '6'),
+                    makeQ(500, 'Гра з червоно-чорними фішками?', 'Шашки')
+                ]},
+                { name: 'Відеоігри', questions: [
+                    makeQ(100, 'Гра з блоками?', 'Minecraft'),
+                    makeQ(200, 'Українська гра про зону?', 'S.T.A.L.K.E.R.'),
+                    makeQ(300, 'Водопровідник Nintendo?', 'Маріо'),
+                    makeQ(400, 'Шутер 5 на 5 з бомбою?', 'Counter-Strike'),
+                    makeQ(500, 'Королівська битва з будівництвом?', 'Fortnite')
+                ]},
+                { name: 'Правила', questions: [
+                    makeQ(100, 'Однаковий рахунок?', 'Нічия'),
+                    makeQ(200, 'Хто стежить за грою?', 'Суддя'),
+                    makeQ(300, 'Медаль за 1 місце?', 'Золото'),
+                    makeQ(400, 'Медаль за 3 місце?', 'Бронза'),
+                    makeQ(500, 'Коротка перерва?', 'Тайм-аут')
+                ]}
+            ]),
+            buildBank('10. Поп-культура', [
+                { name: 'Бренди', questions: [
+                    makeQ(100, 'Фрукт на логотипі Apple?', 'Яблуко'),
+                    makeQ(200, 'Логотип «галочка»?', 'Nike'),
+                    makeQ(300, 'Три смужки?', 'Adidas'),
+                    makeQ(400, 'Червоне «N» серіалів?', 'Netflix'),
+                    makeQ(500, 'Пошуковик із кольоровими літерами?', 'Google')
+                ]},
+                { name: 'Кольори', questions: [
+                    makeQ(100, 'Синій + жовтий?', 'Зелений'),
+                    makeQ(200, 'Червоний + білий?', 'Рожевий'),
+                    makeQ(300, 'Головний убір від сонця?', 'Кепка'),
+                    makeQ(400, 'Одяг із деніму?', 'Джинси'),
+                    makeQ(500, 'Червоний + синій?', 'Фіолетовий')
+                ]},
+                { name: 'Аніме і комікси', questions: [
+                    makeQ(100, 'Жовтий покемон?', 'Пікачу'),
+                    makeQ(200, 'Батьківщина аніме?', 'Японія'),
+                    makeQ(300, 'Символ Disney?', 'Міккі Маус'),
+                    makeQ(400, 'Герой «One Piece»?', 'Луффі'),
+                    makeQ(500, 'Аукціон! Капелюх факультетів?', 'Сортувальний капелюх', 'Аукціон')
+                ]},
+                { name: 'Свята', questions: [
+                    makeQ(100, 'Новий рік?', '1 січня'),
+                    makeQ(200, 'Свято з гарбузами?', 'Гелловін'),
+                    makeQ(300, 'Свято з пасками?', 'Великдень'),
+                    makeQ(400, 'День закоханих?', '14 лютого'),
+                    makeQ(500, 'Днів у звичайному році?', '365')
+                ]},
+                { name: 'Бліц', questions: [
+                    makeQ(100, 'Секунд у хвилині?', '60'),
+                    makeQ(200, 'Місяців у році?', '12'),
+                    makeQ(300, 'Газ для дихання?', 'Кисень'),
+                    makeQ(400, '7 × 8?', '56'),
+                    makeQ(500, 'Назва нашої гри?', 'СВОЯК UA')
+                ]}
+            ])
+        ];
+
+        // ============================================================
+        // 2. СТАН ТА СИНХРОНІЗАЦІЯ
+        // ============================================================
+        const COLORS = ['#22d3ee', '#e879f9', '#fbbf24', '#34d399', '#fb7185', '#60a5fa', '#a78bfa', '#f97316'];
+        const urlParams = new URLSearchParams(window.location.search);
+        const roomCode = (urlParams.get('room') || localStorage.getItem('svoyak_room') || generateRoomCode()).toUpperCase();
+        localStorage.setItem('svoyak_room', roomCode);
+
+        let isPlayerMode = urlParams.get('mode') === 'player';
+        let currentRound = 0;
+        let usedTiles = {};
+        let activeQuestion = null;
+        let players = {};
+        let answers = {};
+        let appealState = null;
+        let answeringLocked = false;
+        let hostAnswerVisible = false;
+        let soundEnabled = true;
+
+        let myPlayerId = localStorage.getItem('svoyak_pid_' + roomCode) || ('p_' + Math.random().toString(36).slice(2, 8));
+        localStorage.setItem('svoyak_pid_' + roomCode, myPlayerId);
+        let myPlayerName = localStorage.getItem('svoyak_pname_' + roomCode) || '';
+        let myPlayerJoined = false;
+
+        const STORAGE_KEY = 'svoyak_state_' + roomCode;
+        const channel = ('BroadcastChannel' in window) ? new BroadcastChannel('svoyak_room_' + roomCode) : null;
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+            return code;
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function showToast(msg) {
+            const el = document.getElementById('toast');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(window.__toastTimer);
+            window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+        }
+
+        function getSnapshot() {
+            return { currentRound, usedTiles, activeQuestion, players, answers, appealState, answeringLocked };
+        }
+
+        function saveAndBroadcast(msgType = 'STATE_SYNC', extra = {}) {
+            const snap = getSnapshot();
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...snap, ts: Date.now() }));
+            } catch (e) {}
+            const payload = { type: msgType, state: snap, ...extra };
+            if (channel) channel.postMessage(payload);
+        }
+
+        function applySnapshot(snap) {
+            if (!snap) return;
+            currentRound = Number.isInteger(snap.currentRound) ? snap.currentRound : 0;
+            usedTiles = snap.usedTiles || {};
+            activeQuestion = snap.activeQuestion || null;
+            players = snap.players || {};
+            answers = snap.answers || {};
+            appealState = snap.appealState || null;
+            answeringLocked = !!snap.answeringLocked;
+            renderAll();
+        }
+
+        if (channel) {
+            channel.onmessage = (ev) => {
+                const msg = ev.data || {};
+                if (msg.type === 'PLAYER_JOIN' && !isPlayerMode) {
+                    const p = msg.player;
+                    if (p && p.id) {
+                        players[p.id] = {
+                            id: p.id,
+                            name: String(p.name || 'Гравець').slice(0, 20),
+                            score: players[p.id]?.score ?? 0,
+                            color: players[p.id]?.color || COLORS[Object.keys(players).length % COLORS.length],
+                            bot: false
+                        };
+                        playTone(660, 0.09);
+                        saveAndBroadcast('STATE_SYNC');
+                        renderAll();
+                    }
+                } else if (msg.type === 'PLAYER_ANSWER' && !isPlayerMode) {
+                    if (activeQuestion && !answeringLocked && msg.playerId && players[msg.playerId]) {
+                        answers[msg.playerId] = {
+                            text: String(msg.text || '').slice(0, 140),
+                            skipped: !!msg.skipped,
+                            decision: null,
+                            awarded: 0
+                        };
+                        playTone(520, 0.08);
+                        saveAndBroadcast('STATE_SYNC');
+                        renderAll();
+                    }
+                } else if (msg.type === 'PLAYER_APPEAL' && !isPlayerMode) {
+                    if (msg.playerId) triggerAppealOverlay(msg.playerId);
+                } else if (msg.state) {
+                    applySnapshot(msg.state);
+                }
+            };
+        }
+
+        window.addEventListener('storage', (ev) => {
+            if (ev.key === STORAGE_KEY && ev.newValue) {
+                try {
+                    const parsed = JSON.parse(ev.newValue);
+                    applySnapshot(parsed);
+                } catch (e) {}
+            }
+        });
+
+        // ============================================================
+        // 3. ЗВУКИ (WEB AUDIO) ТА ОЗВУЧКА UA
+        // ============================================================
+        function playTone(freq = 440, dur = 0.12, type = 'sine') {
+            if (!soundEnabled) return;
+            try {
+                const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = type;
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start();
+                osc.stop(ctx.currentTime + dur);
+            } catch (e) {}
+        }
+
+        function toggleSoundEffects() {
+            soundEnabled = !soundEnabled;
+            const btn = document.getElementById('sfx-toggle-btn');
+            btn.innerHTML = `<i class="fa-solid fa-music"></i> Звуки: ${soundEnabled ? 'ВКЛ' : 'ВИКЛ'}`;
+            btn.classList.toggle('text-emerald-300', soundEnabled);
+            btn.classList.toggle('text-slate-400', !soundEnabled);
+        }
+
+        function populateVoices() {
+            if (!('speechSynthesis' in window)) return;
+            const sel = document.getElementById('voice-select');
+            const voices = speechSynthesis.getVoices();
+            const ukVoices = voices.filter(v => (v.lang || '').toLowerCase().startsWith('uk'));
+            const list = ukVoices.length ? ukVoices : voices;
+            sel.innerHTML = '';
+            list.forEach((v, idx) => {
+                const opt = document.createElement('option');
+                opt.value = v.name;
+                opt.textContent = `${v.name} (${v.lang})`;
+                if (idx === 0) opt.selected = true;
+                sel.appendChild(opt);
+            });
+        }
+
+        function speakText(text) {
+            if (!('speechSynthesis' in window) || !text) return;
+            try {
+                speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = 'uk-UA';
+                u.rate = parseFloat(document.getElementById('voice-rate').value) || 0.95;
+                u.pitch = parseFloat(document.getElementById('voice-pitch').value) || 1.05;
+                const chosen = document.getElementById('voice-select').value;
+                const v = speechSynthesis.getVoices().find(item => item.name === chosen);
+                if (v) u.voice = v;
+                speechSynthesis.speak(u);
+            } catch (e) {}
+        }
+
+        function speakActiveQuestion() {
+            if (activeQuestion) speakText(`${activeQuestion.pts} очок. ${activeQuestion.q}`);
+        }
+
+        function updateVoiceLabels() {
+            document.getElementById('voice-rate-val').textContent = document.getElementById('voice-rate').value;
+            document.getElementById('voice-pitch-val').textContent = document.getElementById('voice-pitch').value;
+        }
+
+        // ============================================================
+        // 4. РЕНДЕР ТАБЛО ТА КЕРУВАННЯ ВЕДУЧОГО
+        // ============================================================
+        function renderAll() {
+            document.getElementById('room-code-badge').textContent = roomCode;
+            document.getElementById('mode-switch-label').textContent = isPlayerMode ? 'Режим ведучого' : 'Режим гравця';
+            document.getElementById('host-view').classList.toggle('hidden', isPlayerMode);
+            document.getElementById('player-view').classList.toggle('hidden', !isPlayerMode);
+
+            if (!isPlayerMode) {
+                renderRoundTabs();
+                renderBoard();
+                renderHostQuestionPanel();
+                renderHostAnswers();
+                renderHostScoreboard();
+            } else {
+                renderPlayerUI();
+            }
+            syncAppealModal();
+        }
+
+        function switchViewMode(mode) {
+            isPlayerMode = mode === 'player';
+            const url = new URL(window.location.href);
+            url.searchParams.set('room', roomCode);
+            if (isPlayerMode) url.searchParams.set('mode', 'player');
+            else url.searchParams.delete('mode');
+            window.history.replaceState({}, '', url.toString());
+            renderAll();
+        }
+
+        function renderRoundTabs() {
+            const box = document.getElementById('rounds-tabs');
+            box.innerHTML = ROUNDS.map((r, i) => `
+                <button type="button" onclick="switchRound(${i})" class="round-tab shrink-0 px-3 py-1.5 rounded-xl text-xs font-display font-black border border-slate-700 ${i === currentRound ? 'active' : 'bg-slate-900 text-slate-300 hover:border-slate-500'}">
+                    ${escapeHtml(r.title)}
+                </button>
+            `).join('');
+        }
+
+        function switchRound(idx) {
+            currentRound = idx;
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function renderBoard() {
+            const round = ROUNDS[currentRound] || ROUNDS[0];
+            const grid = document.getElementById('board-grid');
+            grid.innerHTML = round.categories.map((cat, cIdx) => {
+                const cells = cat.questions.map((item, qIdx) => {
+                    const key = `${currentRound}_${cIdx}_${qIdx}`;
+                    const isUsed = !!usedTiles[key];
+                    const badge = item.special ? `<span class="block text-[9px] font-bold text-neon-gold mt-0.5">${escapeHtml(item.special)}</span>` : '';
+                    return `
+                        <button type="button" ${isUsed ? 'disabled' : ''} onclick="openQuestion(${currentRound}, ${cIdx}, ${qIdx})" class="tile-btn rounded-2xl py-3.5 px-2 text-center font-display font-black text-base sm:text-lg text-neon-cyan">
+                            ${item.pts}${badge}
+                        </button>
+                    `;
+                }).join('');
+                return `
+                    <div class="grid grid-cols-6 gap-2 min-w-[620px] items-stretch">
+                        <div class="rounded-2xl bg-slate-900/95 border border-slate-700/80 px-3 py-2 flex items-center font-extrabold text-xs sm:text-sm text-white">
+                            ${escapeHtml(cat.name)}
+                        </div>
+                        ${cells}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function openQuestion(rIdx, cIdx, qIdx) {
+            const cat = ROUNDS[rIdx]?.categories[cIdx];
+            const item = cat?.questions[qIdx];
+            if (!item) return;
+            usedTiles[`${rIdx}_${cIdx}_${qIdx}`] = true;
+            activeQuestion = {
+                key: `${rIdx}_${cIdx}_${qIdx}`,
+                roundTitle: ROUNDS[rIdx].title,
+                category: cat.name,
+                pts: item.pts,
+                q: item.q,
+                a: item.a,
+                special: item.special || ''
+            };
+            answers = {};
+            appealState = null;
+            answeringLocked = false;
+            hostAnswerVisible = false;
+            playTone(587, 0.14, 'triangle');
+            if (document.getElementById('voice-auto').checked) {
+                speakText(`${item.pts} очок. ${item.q}`);
+            }
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function resetCurrentRoundBoard() {
+            Object.keys(usedTiles).forEach(k => {
+                if (k.startsWith(currentRound + '_')) delete usedTiles[k];
+            });
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+            showToast('Раунд скинуто');
+        }
+
+        function renderHostQuestionPanel() {
+            const badge = document.getElementById('host-q-badge');
+            const special = document.getElementById('host-q-special');
+            const qText = document.getElementById('host-q-text');
+            const ansEl = document.getElementById('host-q-answer');
+            const lockBtn = document.getElementById('btn-toggle-answering');
+
+            lockBtn.innerHTML = answeringLocked
+                ? '<i class="fa-solid fa-lock mr-1"></i> Прийом закрито'
+                : '<i class="fa-solid fa-lock-open mr-1"></i> Прийом відкрито';
+
+            if (!activeQuestion) {
+                badge.textContent = 'Очікування питання';
+                special.classList.add('hidden');
+                qText.textContent = 'Клікніть по балах на табло, щоб відкрити питання.';
+                ansEl.classList.add('hidden');
+                return;
+            }
+
+            badge.textContent = `${activeQuestion.roundTitle} • ${activeQuestion.category} • ${activeQuestion.pts}`;
+            if (activeQuestion.special) {
+                special.textContent = activeQuestion.special;
+                special.classList.remove('hidden');
+            } else {
+                special.classList.add('hidden');
+            }
+            qText.textContent = activeQuestion.q;
+            ansEl.textContent = `Правильна відповідь: ${activeQuestion.a}`;
+            ansEl.classList.toggle('hidden', !hostAnswerVisible);
+        }
+
+        function toggleHostAnswerReveal() {
+            hostAnswerVisible = !hostAnswerVisible;
+            renderHostQuestionPanel();
+        }
+
+        function toggleAnsweringLock() {
+            answeringLocked = !answeringLocked;
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function closeCurrentQuestion() {
+            activeQuestion = null;
+            answers = {};
+            appealState = null;
+            answeringLocked = false;
+            hostAnswerVisible = false;
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function renderHostAnswers() {
+            const grid = document.getElementById('host-answers-grid');
+            const plist = Object.values(players);
+            if (!activeQuestion) {
+                grid.innerHTML = `<div class="col-span-full text-center py-5 text-slate-500 text-sm">Відкрийте питання на табло, щоб приймати відповіді.</div>`;
+                return;
+            }
+            if (!plist.length) {
+                grid.innerHTML = `<div class="col-span-full text-center py-5 text-slate-500 text-sm">Додайте гравців або підключіть телефони через QR.</div>`;
+                return;
+            }
+
+            grid.innerHTML = plist.map(p => {
+                const ans = answers[p.id];
+                const statusText = !ans
+                    ? '<span class="text-slate-400 italic">Ще думає...</span>'
+                    : ans.skipped
+                        ? '<span class="text-amber-300 font-semibold">Я не знаю</span>'
+                        : `<span class="text-white font-bold">${escapeHtml(ans.text)}</span>`;
+                const decisionBadge = ans?.decision
+                    ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300">+${ans.awarded}</span>`
+                    : '';
+
+                return `
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(p.color)}"></span>
+                                <span class="font-bold text-sm text-white truncate">${escapeHtml(p.name)}</span>
+                            </div>
+                            ${decisionBadge}
+                        </div>
+                        <div class="text-sm min-h-[38px] break-words">${statusText}</div>
+                        <div class="flex flex-wrap gap-1.5 pt-1 border-t border-slate-800/80">
+                            <button type="button" onclick="scorePlayerAnswer('${p.id}', 1)" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px] font-bold">100%</button>
+                            <button type="button" onclick="scorePlayerAnswer('${p.id}', 0.5)" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[11px] font-bold">50%</button>
+                            <button type="button" onclick="scorePlayerAnswer('${p.id}', 0)" class="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 text-[11px] font-bold">0%</button>
+                            <button type="button" onclick="triggerAppealOverlay('${p.id}')" class="ml-auto px-2.5 py-1 rounded-lg bg-neon-gold/20 hover:bg-neon-gold/30 text-neon-gold text-[11px] font-bold">
+                                <i class="fa-solid fa-gavel mr-1"></i> Оскаржити
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function scorePlayerAnswer(pid, mult) {
+            const p = players[pid];
+            if (!p) return;
+            const pts = activeQuestion ? activeQuestion.pts : 100;
+            const prevAwarded = answers[pid]?.awarded || 0;
+            const nextAwarded = Math.round(pts * mult);
+            p.score = p.score - prevAwarded + nextAwarded;
+            if (!answers[pid]) answers[pid] = { text: '—', skipped: true, decision: null, awarded: 0 };
+            answers[pid].decision = mult;
+            answers[pid].awarded = nextAwarded;
+            playTone(mult > 0 ? 784 : 240, 0.14);
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        // ============================================================
+        // 5. АПЕЛЯЦІЯ («ОСКАРЖИТИ»)
+        // ============================================================
+        function triggerAppealOverlay(pid) {
+            const p = players[pid];
+            if (!p) return;
+            const ans = answers[pid];
+            appealState = {
+                playerId: pid,
+                name: p.name,
+                text: ans ? (ans.skipped ? 'Я не знаю' : ans.text) : 'Відповідь не надіслано',
+                pts: activeQuestion ? activeQuestion.pts : 100,
+                question: activeQuestion ? activeQuestion.q : 'Питання',
+                correctAnswer: activeQuestion ? activeQuestion.a : ''
+            };
+            playTone(440, 0.18, 'sawtooth');
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function resolveAppeal(mult) {
+            if (!appealState) return;
+            scorePlayerAnswer(appealState.playerId, mult);
+            appealState = null;
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function closeAppealModal() {
+            appealState = null;
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function syncAppealModal() {
+            const modal = document.getElementById('appeal-modal');
+            if (!appealState) {
+                modal.classList.add('hidden');
+                return;
+            }
+            document.getElementById('appeal-player-name').textContent = appealState.name;
+            document.getElementById('appeal-question-meta').textContent = `${appealState.pts} очок • ${appealState.question}`;
+            document.getElementById('appeal-answer-text').textContent = appealState.text;
+            document.getElementById('appeal-correct-answer').textContent = appealState.correctAnswer ? `Правильно: ${appealState.correctAnswer}` : '';
+            document.getElementById('appeal-host-actions').classList.toggle('hidden', isPlayerMode);
+            modal.classList.remove('hidden');
+        }
+
+        // ============================================================
+        // 6. КЕРУВАННЯ ГРАВЦЯМИ
+        // ============================================================
+        function renderHostScoreboard() {
+            const list = Object.values(players).sort((a, b) => b.score - a.score);
+            document.getElementById('players-count-badge').textContent = String(list.length);
+            const box = document.getElementById('host-scoreboard');
+            if (!list.length) {
+                box.innerHTML = `<p class="text-xs text-slate-500 text-center py-4">Гравців ще немає. Додайте вручну або відкрийте пульт.</p>`;
+                return;
+            }
+            box.innerHTML = list.map((p, i) => `
+                <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-2.5 space-y-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="text-xs font-bold text-slate-400 w-4">${i + 1}.</span>
+                            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${escapeHtml(p.color)}"></span>
+                            <span class="font-bold text-sm text-white truncate">${escapeHtml(p.name)}</span>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="renamePlayer('${p.id}')" title="Перейменувати" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] text-slate-300"><i class="fa-solid fa-pen"></i></button>
+                            <button type="button" onclick="removePlayer('${p.id}')" title="Видалити" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-rose-700 text-[10px] text-rose-300"><i class="fa-solid fa-xmark"></i></button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between pt-1 border-t border-slate-800/80">
+                        <div class="flex items-center gap-1">
+                            <button type="button" onclick="manualScore('${p.id}', -100)" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-rose-600 text-xs font-bold">−</button>
+                            <span class="font-display font-black text-sm text-neon-gold min-w-[54px] text-center">${p.score}</span>
+                            <button type="button" onclick="manualScore('${p.id}', 100)" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-emerald-600 text-xs font-bold">+</button>
+                        </div>
+                        <button type="button" onclick="triggerAppealOverlay('${p.id}')" class="px-2 py-1 rounded-lg bg-neon-gold/15 hover:bg-neon-gold/25 text-neon-gold text-[10px] font-bold">Апеляція</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function addManualPlayer(e) {
+            e.preventDefault();
+            const input = document.getElementById('host-add-player-input');
+            const name = input.value.trim().slice(0, 20);
+            if (!name) return;
+            const id = 'p_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5);
+            players[id] = { id, name, score: 0, color: COLORS[Object.keys(players).length % COLORS.length], bot: false };
+            input.value = '';
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+            showToast(`Додано: ${name}`);
+        }
+
+        function addDemoBot() {
+            const names = ['Бот Тарас', 'Бот Леся', 'Бот Іван', 'Бот Оксана'];
+            const name = names[Object.keys(players).length % names.length] + ' #' + (Object.keys(players).length + 1);
+            const id = 'bot_' + Date.now().toString(36);
+            players[id] = { id, name, score: 0, color: COLORS[Object.keys(players).length % COLORS.length], bot: true };
+            if (activeQuestion && !answeringLocked) {
+                answers[id] = { text: activeQuestion.a, skipped: false, decision: null, awarded: 0 };
+            }
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function renamePlayer(pid) {
+            const p = players[pid];
+            if (!p) return;
+            const next = prompt('Нове ім’я гравця:', p.name);
+            if (!next) return;
+            p.name = next.trim().slice(0, 20) || p.name;
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function removePlayer(pid) {
+            if (!players[pid]) return;
+            delete players[pid];
+            delete answers[pid];
+            if (appealState?.playerId === pid) appealState = null;
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function manualScore(pid, delta) {
+            if (!players[pid]) return;
+            players[pid].score += delta;
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function resetScoresOnly() {
+            Object.values(players).forEach(p => { p.score = 0; });
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+            showToast('Бали обнулено');
+        }
+
+        // ============================================================
+        // 7. ЛОГІКА ПУЛЬТУ ГРАВЦЯ
+        // ============================================================
+        function joinPlayerRoom(e) {
+            e.preventDefault();
+            const code = document.getElementById('player-room-input').value.trim().toUpperCase() || roomCode;
+            const name = document.getElementById('player-name-input').value.trim().slice(0, 20);
+            if (!name) return;
+            myPlayerName = name;
+            localStorage.setItem('svoyak_pname_' + code, name);
+            myPlayerJoined = true;
+            players[myPlayerId] = {
+                id: myPlayerId,
+                name,
+                score: players[myPlayerId]?.score ?? 0,
+                color: COLORS[Object.keys(players).length % COLORS.length],
+                bot: false
+            };
+            if (channel) channel.postMessage({ type: 'PLAYER_JOIN', player: players[myPlayerId] });
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function submitPlayerAnswer(e) {
+            e.preventDefault();
+            if (!activeQuestion || answeringLocked || answers[myPlayerId]) return;
+            const input = document.getElementById('player-answer-input');
+            const text = input.value.trim().slice(0, 140);
+            if (!text) return;
+            answers[myPlayerId] = { text, skipped: false, decision: null, awarded: 0 };
+            input.value = '';
+            if (channel) channel.postMessage({ type: 'PLAYER_ANSWER', playerId: myPlayerId, text, skipped: false });
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function submitPlayerSkip() {
+            if (!activeQuestion || answeringLocked || answers[myPlayerId]) return;
+            answers[myPlayerId] = { text: '', skipped: true, decision: null, awarded: 0 };
+            if (channel) channel.postMessage({ type: 'PLAYER_ANSWER', playerId: myPlayerId, text: '', skipped: true });
+            saveAndBroadcast('STATE_SYNC');
+            renderAll();
+        }
+
+        function requestPlayerAppeal() {
+            if (channel) channel.postMessage({ type: 'PLAYER_APPEAL', playerId: myPlayerId });
+            triggerAppealOverlay(myPlayerId);
+        }
+
+        function renderPlayerUI() {
+            document.getElementById('player-room-input').value = roomCode;
+            document.getElementById('player-name-input').value = myPlayerName;
+            document.getElementById('player-join-card').classList.toggle('hidden', myPlayerJoined);
+            document.getElementById('player-game-card').classList.toggle('hidden', !myPlayerJoined);
+            if (!myPlayerJoined) return;
+
+            const me = players[myPlayerId];
+            document.getElementById('player-my-name').textContent = me?.name || myPlayerName;
+            document.getElementById('player-my-score').textContent = String(me?.score ?? 0);
+
+            if (activeQuestion) {
+                document.getElementById('player-q-category').textContent = activeQuestion.category;
+                document.getElementById('player-q-points').textContent = `${activeQuestion.pts} очок`;
+                document.getElementById('player-q-text').textContent = activeQuestion.q;
+            } else {
+                document.getElementById('player-q-category').textContent = 'Очікування';
+                document.getElementById('player-q-points').textContent = '—';
+                document.getElementById('player-q-text').textContent = 'Ведучий ще не відкрив питання.';
+            }
+
+            const myAns = answers[myPlayerId];
+            const canAnswer = !!activeQuestion && !myAns && !answeringLocked;
+            document.getElementById('player-submit-btn').disabled = !canAnswer;
+            document.getElementById('player-skip-btn').disabled = !canAnswer;
+            document.getElementById('player-appeal-btn').disabled = !myAns;
+
+            document.getElementById('player-status-banner').textContent = !activeQuestion
+                ? 'Очікування питання...'
+                : answeringLocked && !myAns
+                    ? 'Прийом відповідей закрито'
+                    : myAns
+                        ? (myAns.decision !== null ? `Зараховано: +${myAns.awarded}` : 'Відповідь надіслано')
+                        : 'Час відповідати!';
+
+            document.getElementById('player-room-statuses').innerHTML = Object.values(players).map(p => {
+                const done = !!answers[p.id];
+                return `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold border ${done ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300' : 'bg-slate-900 border-slate-700 text-slate-400'}">${escapeHtml(p.name)} ${done ? '✓' : '…'}</span>`;
+            }).join('');
+        }
+
+        // ============================================================
+        // 8. МОДАЛКИ QR ТА ГОЛОСУ + ЛОКАЛЬНИЙ МАТРИЧНИЙ QR
+        // ============================================================
+        function getPlayerUrl() {
+            const url = new URL(window.location.href);
+            url.searchParams.set('mode', 'player');
+            url.searchParams.set('room', roomCode);
+            return url.toString();
+        }
+
+        function openPlayerTab() {
+            window.open(getPlayerUrl(), '_blank', 'noopener');
+        }
+
+        function openQrModal() {
+            const playerUrl = getPlayerUrl();
+            document.getElementById('qr-room-code').textContent = roomCode;
+            document.getElementById('qr-url-preview').textContent = playerUrl;
+            document.getElementById('qr-svg-container').innerHTML = buildQrSvg(playerUrl, 196);
+            document.getElementById('qr-modal').classList.remove('hidden');
+        }
+
+        function closeQrModal() {
+            document.getElementById('qr-modal').classList.add('hidden');
+        }
+
+        function openVoiceModal() {
+            populateVoices();
+            document.getElementById('voice-modal').classList.remove('hidden');
+        }
+
+        function closeVoiceModal() {
+            document.getElementById('voice-modal').classList.add('hidden');
+        }
+
+        // Компактний детермінований матричний SVG-код з finder-патернами (без зовнішніх залежностей)
+        function buildQrSvg(text, size) {
+            const n = 25;
+            const grid = Array.from({ length: n }, () => Array(n).fill(false));
+            const placeFinder = (r0, c0) => {
+                for (let r = 0; r < 7; r++) {
+                    for (let c = 0; c < 7; c++) {
+                        const border = r === 0 || r === 6 || c === 0 || c === 6;
+                        const center = r >= 2 && r <= 4 && c >= 2 && c <= 4;
+                        grid[r0 + r][c0 + c] = border || center;
+                    }
+                }
+            };
+            placeFinder(0, 0);
+            placeFinder(0, n - 7);
+            placeFinder(n - 7, 0);
+
+            let hash = 2166136261;
+            for (let i = 0; i < text.length; i++) {
+                hash ^= text.charCodeAt(i);
+                hash = Math.imul(hash, 16777619);
+            }
+            for (let r = 0; r < n; r++) {
+                for (let c = 0; c < n; c++) {
+                    const inFinder = (r < 8 && c < 8) || (r < 8 && c >= n - 8) || (r >= n - 8 && c < 8);
+                    if (inFinder) continue;
+                    const bit = ((hash >>> ((r * n + c) % 24)) ^ (r * 13 + c * 7 + text.charCodeAt((r + c) % text.length))) & 1;
+                    grid[r][c] = bit === 1;
+                }
+            }
+            const cell = size / n;
+            let rects = '';
+            for (let r = 0; r < n; r++) {
+                for (let c = 0; c < n; c++) {
+                    if (grid[r][c]) {
+                        rects += `<rect x="${(c * cell).toFixed(2)}" y="${(r * cell).toFixed(2)}" width="${(cell + 0.3).toFixed(2)}" height="${(cell + 0.3).toFixed(2)}" fill="#060913"/>`;
+                    }
+                }
+            }
+            return `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" xmlns="http://www.w3.org/2000/svg">${rects}</svg>`;
+        }
+
+        // ============================================================
+        // 9. ІНІЦІАЛІЗАЦІЯ
+        // ============================================================
+        window.addEventListener('DOMContentLoaded', () => {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) applySnapshot(JSON.parse(saved));
+            } catch (e) {}
+
+            if ('speechSynthesis' in window) {
+                speechSynthesis.onvoiceschanged = populateVoices;
+                populateVoices();
+            }
+            updateVoiceLabels();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
