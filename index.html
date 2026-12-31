@@ -1396,7 +1396,7 @@
         // ============================================================
         // 8. МОДАЛКИ QR ТА ГОЛОСУ + ЛОКАЛЬНИЙ МАТРИЧНИЙ QR
         // ============================================================
-        function getPlayerUrl() {
+                function getPlayerUrl() {
             const url = new URL(window.location.href);
             url.searchParams.set('mode', 'player');
             url.searchParams.set('room', roomCode);
@@ -1411,7 +1411,7 @@
             const playerUrl = getPlayerUrl();
             document.getElementById('qr-room-code').textContent = roomCode;
             document.getElementById('qr-url-preview').textContent = playerUrl;
-            document.getElementById('qr-svg-container').innerHTML = buildQrSvg(playerUrl, 196);
+            document.getElementById('qr-svg-container').innerHTML = `<img src="https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(playerUrl)}" alt="QR" width="196" height="196" class="rounded-xl mx-auto">`;
             document.getElementById('qr-modal').classList.remove('hidden');
         }
 
@@ -1427,6 +1427,7 @@
         function closeVoiceModal() {
             document.getElementById('voice-modal').classList.add('hidden');
         }
+
 
         // Компактний детермінований матричний SVG-код з finder-патернами (без зовнішніх залежностей)
         function buildQrSvg(text, size) {
