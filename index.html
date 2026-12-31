@@ -1487,5 +1487,91 @@
             renderAll();
         });
     </script>
+    <script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+  import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-firestore.js";
+  import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-auth.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyDvrwP0dvY-evavbojYMV1DgPxDWYdAslY",
+    authDomain: "game-swoyak.firebaseapp.com",
+    projectId: "game-swoyak",
+    storageBucket: "game-swoyak.firebasestorage.app",
+    messagingSenderId: "158140525601",
+    appId: "1:158140525601:web:1a04830bb4ff0fea99c760",
+    measurementId: "G-ZTN4YFSP5G"
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  signInAnonymously(auth).catch((e) => console.error("Auth error:", e));
+
+  const roomRef = doc(db, "rooms", roomCode);
+  let lastCloudTs = 0;
+
+  const origSaveAndBroadcast = window.saveAndBroadcast;
+  window.saveAndBroadcast = function (msgType = "STATE_SYNC", extra = {}) {
+    if (typeof origSaveAndBroadcast === "function") {
+      origSaveAndBroadcast(msgType, extra);
+    }
+    const ts = Date.now();
+    lastCloudTs = ts;
+    const payload = {
+      type: msgType,
+      ts,
+      ...extra
+    };
+    if (!isPlayerMode || msgType === "STATE_SYNC") {
+      payload.state = getSnapshot();
+    }
+    setDoc(roomRef, payload, { merge: true }).catch((e) => console.error("Firestore write error:", e));
+  };
+
+  onSnapshot(roomRef, (snap) => {
+    if (!snap.exists()) return;
+    const data = snap.data() || {};
+    if (!data.ts || data.ts <= lastCloudTs) return;
+    lastCloudTs = data.ts;
+
+    if (data.type === "PLAYER_JOIN" && !isPlayerMode && data.player) {
+      channel?.postMessage({ type: "PLAYER_JOIN", player: data.player });
+      const p = data.player;
+      players[p.id] = {
+        id: p.id,
+        name: String(p.name || "Гравець").slice(0, 20),
+        score: players[p.id]?.score ?? 0,
+        color: players[p.id]?.color || COLORS[Object.keys(players).length % COLORS.length],
+        bot: false
+      };
+      if (typeof playTone === "function") playTone(660, 0.09);
+      if (typeof renderAll === "function") renderAll();
+      window.saveAndBroadcast("STATE_SYNC");
+    } else if (data.type === "PLAYER_ANSWER" && !isPlayerMode && data.playerId) {
+      if (activeQuestion && !answeringLocked && players[data.playerId]) {
+        answers[data.playerId] = {
+          text: String(data.text || "").slice(0, 140),
+          skipped: !!data.skipped,
+          decision: null,
+          awarded: 0
+        };
+        if (typeof playTone === "function") playTone(520, 0.08);
+        if (typeof renderAll === "function") renderAll();
+        window.saveAndBroadcast("STATE_SYNC");
+      }
+    } else if (data.type === "PLAYER_APPEAL" && !isPlayerMode && data.playerId) {
+      if (typeof triggerAppealOverlay === "function") triggerAppealOverlay(data.playerId);
+    } else if (data.state) {
+      applySnapshot(data.state);
+    }
+  });
+
+  const statusText = document.getElementById("sync-status-text");
+  if (statusText) {
+    statusText.innerHTML = '<span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span> Firebase синхронізація активна';
+  }
+</script>
+
 </body>
 </html>
